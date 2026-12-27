@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Risk Studio — Modeler · Tester · Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+  <script vite-ignore src="./plotly.min.js"></script>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: #f6f8fb; color: #0f172a; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .surface { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
+    .chart-heading { margin: 0 0 18px; font-size: 15px; font-weight: 600; line-height: 1.45; text-align: center; overflow-wrap: anywhere; }
+    [id^="plot-"]:not(.chart-heading) { min-height: 320px; }
+    @media (max-width: 640px) {
+      [id^="plot-"]:not(.chart-heading) { min-height: 380px; }
+    }
+    html:has(#ai-explainer[open]) { overflow: hidden; }
+    #ai-explainer { width: min(36rem, 92vw); margin: auto; padding: 0; border: 0; border-radius: 16px; box-shadow: 0 24px 80px #0f172a40; }
+    #ai-explainer::backdrop { background: #0f172a66; }
+    #ai-exp-body { max-height: 55dvh; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .validation-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 48%;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+    .validation-row label { font-weight: 600; color: #334155; }
+    .validation-row select {
+      width: 100%;
+      min-width: 0;
+      padding: 9px 6px;
+      background: white;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased text-sm">
+
+  <!-- Global Top Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="h-9 w-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">RS</div>
+        <div>
+          <div class="font-bold text-slate-900 leading-tight">Risk Modeling Studio</div>
+          <div class="text-xs text-slate-500">Guided Credit &amp; Risk Analytics</div>
+        </div>
+      </div>
+
+      <!-- Independent Workspace Tabs -->
+      <nav class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+        <button onclick="openSection('runs')" id="sec-btn-runs"
+          class="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+          0. Model History
+        </button>
+        <button onclick="openSection('modeler')" id="sec-btn-modeler"
+          class="px-4 py-2 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition">
+          1. Model Studio
+        </button>
+        <button onclick="openSection('tester')" id="sec-btn-tester"
+          class="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+          2. Drift &amp; Trend Tester
+        </button>
+        <button onclick="openSection('simulator')" id="sec-btn-simulator"
+          class="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+          3. Case Simulator
+        </button>
+      </nav>
+
+      <!-- AI Advisor Settings Trigger -->
+      <button onclick="toggleAiSettings()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/70 text-indigo-700 text-xs font-semibold transition">
+        <span>✨ AI Advisor</span>
+        <span id="ai-provider-pill" class="px-1.5 py-0.5 rounded bg-white text-[10px] mono">Auto</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- AI Settings Modal / Drawer -->
+  <div id="ai-settings-modal" class="hidden fixed inset-0 bg-slate-900/30 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="surface max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">AI Risk Advisor Settings</h3>
+        <button onclick="toggleAiSettings()" class="text-slate-400 hover:text-slate-700 text-lg">&times;</button>
+      </div>
+      <p class="text-xs text-slate-500">Connect your local Ollama model or an OpenAI-compatible API key. If neither is running, the built-in Risk Advisor automatically steps in.</p>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Provider</label>
+          <select id="llm-provider" onchange="updateAiPill()" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+            <option value="auto">Auto (Try Ollama / API → Built-in Fallback)</option>
+            <option value="ollama">Local Ollama</option>
+            <option value="openai">OpenAI-Compatible API</option>
+            <option value="builtin">Built-in Risk Advisor Only</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Model Name</label>
+          <input id="llm-model" type="text" value="llama3.1" class="w-full border border-slate-300 rounded-lg px-3 py-2 mono" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Endpoint URL</label>
+          <input id="llm-url" type="text" value="http://localhost:11434" class="w-full border border-slate-300 rounded-lg px-3 py-2 mono" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">API Key (only if using OpenAI-compatible API)</label>
+          <input id="llm-key" type="password" placeholder="sk-..." class="w-full border border-slate-300 rounded-lg px-3 py-2 mono" />
+        </div>
+      </div>
+      <div class="flex justify-end pt-2">
+        <button onclick="toggleAiSettings()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="ai-explainer" aria-labelledby="ai-exp-topic">
+    <header class="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
+      <div>
+        <p class="text-xs font-semibold text-indigo-600">AI Risk Advisor</p>
+        <h2 id="ai-exp-topic" class="mt-1 text-xl font-bold text-slate-900"></h2>
+      </div>
+      <form method="dialog">
+        <button autofocus class="rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">Close</button>
+      </form>
+    </header>
+    <div id="ai-exp-body" role="status" tabindex="0" class="p-5 text-sm leading-7 text-slate-700"></div>
+    <footer class="flex items-center justify-between bg-slate-50 px-5 py-3 text-xs text-slate-500">
+      <span id="ai-exp-src"></span>
+      <button id="ai-exp-retry" hidden class="font-semibold text-indigo-700 hover:underline">Try again</button>
+    </footer>
+  </dialog>
+
+  <main class="max-w-6xl mx-auto px-6 py-7">
+
+    <!-- ================================================================== -->
+    <!-- SECTION 1: MODEL STUDIO (5-STEP GUIDED WIZARD)                     -->
+    <!-- ================================================================== -->
+    <section id="section-modeler" class="space-y-6">
+
+      <!-- Clean Stepper Bar -->
+      <div class="surface p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="goStep(1)" id="wiz-pill-1" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white">1. Upload Data</button>
+          <span class="text-slate-300">→</span>
+          <button onclick="goStep(2)" id="wiz-pill-2" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">2. Explore Data</button>
+          <span class="text-slate-300">→</span>
+          <button onclick="goStep(3)" id="wiz-pill-3" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">3. Risk Rules &amp; Setup</button>
+          <span class="text-slate-300">→</span>
+          <button onclick="goStep(4)" id="wiz-pill-4" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">4. Train &amp; Tune</button>
+          <span class="text-slate-300">→</span>
+          <button onclick="goStep(5)" id="wiz-pill-5" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">5. Results &amp; Publish</button>
+        </div>
+        <div id="active-ds-badge" class="text-xs mono px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-medium">Dataset: loading...</div>
+      </div>
+
+      <!-- STEP 1: UPLOAD DATA -->
+      <div id="wiz-step-1" class="space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <!-- Option A: Sample Dataset -->
+          <div class="surface p-6 flex flex-col justify-between space-y-4">
+            <div>
+              <div class="text-xs font-bold text-indigo-600 uppercase tracking-wider">Quick Start</div>
+              <h2 class="text-lg font-bold text-slate-900 mt-1">Sample Lending Portfolio</h2>
+              <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Explore borrower applications, balances, bureau delinquencies, and historical defaults.</p>
+            </div>
+            <div class="space-y-2">
+              <select id="m-dataset" onchange="onDatasetChange()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs mono"></select>
+              <button onclick="goStep(2)" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Use Selected Dataset →</button>
+            </div>
+          </div>
+
+          <!-- Option B: Upload CSV -->
+          <div class="surface p-6 flex flex-col justify-between space-y-4">
+            <div>
+              <div class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Tabular Data</div>
+              <h2 class="text-lg font-bold text-slate-900 mt-1">Upload Portfolio CSV</h2>
+              <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Upload your own lending, fraud, or customer dataset (.csv) with historical outcomes.</p>
+            </div>
+            <div class="space-y-2.5 text-xs">
+              <input id="up-csv-name" type="text" value="portfolio_data" placeholder="Dataset name" class="w-full border border-slate-300 rounded-lg px-3 py-2 mono" />
+              <input id="up-csv-file" type="file" accept=".csv" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:font-semibold" />
+              <button onclick="uploadCsv()" class="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold">Upload CSV &amp; Continue →</button>
+            </div>
+          </div>
+
+          <!-- Option C: Flatten Bureau JSON -->
+          <div class="surface p-6 flex flex-col justify-between space-y-4">
+            <div>
+              <div class="text-xs font-bold text-amber-600 uppercase tracking-wider">Bureau Converter</div>
+              <h2 class="text-lg font-bold text-slate-900 mt-1">Convert Credit Bureau JSON</h2>
+              <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Turn nested bureau JSON payloads into clean risk features (delinquency, enquiries, tradelines).</p>
+            </div>
+            <div class="space-y-2.5 text-xs">
+              <input id="up-json-name" type="text" value="bureau_features" placeholder="Dataset name" class="w-full border border-slate-300 rounded-lg px-3 py-2 mono" />
+              <input id="up-json-sub" type="text" placeholder="Lender name filter (optional)" class="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              <input id="up-json-file" type="file" accept=".json" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:font-semibold" />
+              <button onclick="uploadJson()" class="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold">Convert JSON &amp; Continue →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: EXPLORE DATA -->
+      <div id="wiz-step-2" class="hidden space-y-6">
+        <div class="surface p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Understand Your Portfolio Data</h2>
+            <p id="eda-meta" class="text-xs text-slate-500 mt-0.5">Inspect missing fields, correlations, and risk patterns before configuring rules.</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <label class="text-xs font-medium text-slate-600">Outcome Field:</label>
+            <select id="eda-target" onchange="runEda()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs mono"></select>
+            <button onclick="goStep(3)" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold">Next: Risk Rules →</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="surface p-5"><div id="plot-eda-missing" class="h-72"></div></div>
+          <div class="surface p-5"><div id="plot-eda-corr" class="h-72"></div></div>
+          <div class="surface p-5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-slate-800">Distribution of Numeric Field</span>
+              <select id="eda-num-pick" onchange="renderSelectedHistogram()" class="border border-slate-300 rounded-lg px-2.5 py-1 mono"></select>
+            </div>
+            <div id="plot-eda-hist" class="h-64"></div>
+          </div>
+          <div class="surface p-5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-slate-800">Segment Volume vs. Default Rate</span>
+              <select id="eda-cat-pick" onchange="renderSelectedCat()" class="border border-slate-300 rounded-lg px-2.5 py-1 mono"></select>
+            </div>
+            <div id="plot-eda-cat" class="h-64"></div>
+          </div>
+        </div>
+
+        <div class="flex justify-between">
+          <button onclick="goStep(1)" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold">← Back to Data</button>
+          <button onclick="goStep(3)" class="px-5 py-2.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">Next: Configure Risk Rules →</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: RISK RULES & SETUP (PLAIN ENGLISH + AI ADVISOR) -->
+      <div id="wiz-step-3" class="hidden space-y-6">
+
+        <!-- AI Advisor Recommendation Card -->
+        <div class="p-6 rounded-2xl bg-gradient-to-r from-indigo-50 to-slate-50 border border-indigo-200 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold text-indigo-950">✨ AI Risk Advisor — Setup Recommendation</span>
+                <span id="ai-setup-src" class="hidden text-[10px] px-2 py-0.5 rounded bg-white text-indigo-600 mono"></span>
+              </div>
+              <p class="text-xs text-slate-600 mt-0.5">Not sure which columns to exclude or what thresholds to pick? Let the AI inspect your dataset and recommend safe defaults.</p>
+            </div>
+            <div class="flex gap-2 shrink-0">
+              <button onclick="askAiSetup()" id="btn-ai-setup" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm">
+                Analyze &amp; Recommend
+              </button>
+              <button onclick="applyAiRecommendations()" id="btn-ai-apply" class="hidden px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
+                Apply Settings ✓
+              </button>
+            </div>
+          </div>
+          <div id="ai-setup-advice" class="hidden text-xs text-slate-800 whitespace-pre-line bg-white/80 rounded-xl p-4 border border-indigo-100 leading-relaxed"></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Card A: Outcome & Exclusions -->
+          <div class="surface p-6 space-y-5">
+            <h3 class="text-base font-bold text-slate-900">1. What Are We Predicting?</h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Outcome (0/1 Target)</label>
+                <select id="m-target-col" class="w-full border border-slate-300 rounded-lg px-3 py-2 mono"></select>
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Application ID</label>
+                <select id="m-id-col" class="w-full border border-slate-300 rounded-lg px-3 py-2 mono"></select>
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Application Date</label>
+                <select id="m-date-col" class="w-full border border-slate-300 rounded-lg px-3 py-2 mono"></select>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-xs font-semibold text-slate-700 mb-1">Fields to Exclude (click pills to toggle)</div>
+              <p class="text-[11px] text-slate-500 mb-2">Exclude protected attributes (like gender) and non-predictive IDs.</p>
+              <div id="pill-exclude-box" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <div>
+              <div class="text-xs font-semibold text-slate-700 mb-1">Text Tenure Fields to Convert to Months (optional)</div>
+              <p class="text-[11px] text-slate-500 mb-2">Click any field containing text like "5 years" or "10 months".</p>
+              <div id="pill-dur-box" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+
+          <!-- Card B: Data Hygiene & Split Rules -->
+          <div class="surface p-6 space-y-5">
+            <h3 class="text-base font-bold text-slate-900">2. Data Cleanup &amp; Validation Rules</h3>
+
+            <div class="space-y-4 text-xs">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-semibold text-slate-700">
+                    Drop fields missing more than: <span id="lbl-m-miss" class="mono text-indigo-600">35%</span>
+                  </span>
+                  <button type="button" aria-haspopup="dialog" onclick="explainParam('missingness')" class="text-[11px] text-indigo-600 hover:underline font-medium">Explain</button>
+                </div>
+                <input id="m-miss" type="range" min="10" max="80" step="5" value="35"
+                  oninput="document.getElementById('lbl-m-miss').textContent = this.value + '%'" class="w-full accent-indigo-600" />
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-semibold text-slate-700">
+                    Remove overlapping fields above correlation: <span id="lbl-m-corr" class="mono text-indigo-600">0.65</span>
+                  </span>
+                  <button type="button" aria-haspopup="dialog" onclick="explainParam('correlation')" class="text-[11px] text-indigo-600 hover:underline font-medium">Explain</button>
+                </div>
+                <input id="m-corr" type="range" min="0.40" max="0.95" step="0.05" value="0.65"
+                  oninput="document.getElementById('lbl-m-corr').textContent = Number(this.value).toFixed(2)" class="w-full accent-indigo-600" />
+              </div>
+
+              <div class="validation-row">
+                <div class="flex flex-wrap items-center gap-x-2">
+                  <label for="m-vif">Check Overlap</label>
+                  <button type="button" aria-haspopup="dialog" onclick="explainParam('vif')" class="text-[11px] text-indigo-600 hover:underline font-medium">Explain</button>
+                </div>
+                <select id="m-vif">
+                  <option value="false">No</option>
+                  <option value="true">Yes (VIF ≤ 5)</option>
+                </select>
+              </div>
+
+              <div class="validation-row">
+                <label for="m-split">How to Test the Model</label>
+                <select id="m-split">
+                  <option value="Chronological">Newer dates</option>
+                  <option value="Random">Random split</option>
+                </select>
+              </div>
+
+              <div>
+                <div class="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <label for="m-train-frac" class="font-semibold text-slate-700">Training Share</label>
+                  <output for="m-train-frac" id="m-train-split" class="mono text-xs font-semibold text-indigo-600"></output>
+                </div>
+                <input id="m-train-frac" type="range" min="0.50" max="0.90" step="0.01" value="0.70"
+                  class="block w-full h-6 cursor-pointer accent-indigo-600" />
+                <div class="flex justify-between text-xs text-slate-500 mono" aria-hidden="true">
+                  <span>50%</span><span>60%</span><span>70%</span><span>80%</span><span>90%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-between">
+          <button onclick="goStep(2)" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold">← Back to Explore</button>
+          <button onclick="goStep(4)" class="px-5 py-2.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">Next: Choose &amp; Tune Models →</button>
+        </div>
+      </div>
+
+      <!-- STEP 4: TRAIN & TUNE MODELS -->
+      <div id="wiz-step-4" class="hidden space-y-6">
+        <div class="surface p-6 space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Select Models &amp; Optimization Level</h2>
+              <p class="text-xs text-slate-500 mt-0.5">We automatically compare transparent scorecards against high-accuracy machine learning models.</p>
+            </div>
+            <button type="button" aria-haspopup="dialog" onclick="explainParam('tuning')" class="text-xs text-indigo-600 hover:underline font-semibold">How does Auto-Tuning work?</button>
+          </div>
+
+          <!-- Friendly Model Cards -->
+          <div id="model-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+
+          <!-- Simple Tuning Effort Selector -->
+          <div class="pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
+            <div>
+              <div class="text-xs font-semibold text-slate-700 mb-2">Hyperparameter Tuning Effort</div>
+              <div class="inline-flex bg-slate-100 p-1 rounded-xl gap-1 text-xs">
+                <button onclick="setTunePreset('fast')" id="tune-btn-fast" class="px-3.5 py-2 rounded-lg font-medium text-slate-600">Fast (No Tuning)</button>
+                <button onclick="setTunePreset('balanced')" id="tune-btn-balanced" class="px-3.5 py-2 rounded-lg font-semibold bg-white text-slate-900 shadow-sm">Balanced (Recommended)</button>
+                <button onclick="setTunePreset('deep')" id="tune-btn-deep" class="px-3.5 py-2 rounded-lg font-medium text-slate-600">Deep Search</button>
+              </div>
+              <label class="mt-3 flex items-center justify-between gap-3 text-xs font-semibold" for="m-tune-scope">
+                Models to tune
+                <select id="m-tune-scope" class="rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:opacity-50">
+                  <option value="best">Top model</option>
+                  <option value="top3">Top 3 models</option>
+                  <option value="all">All selected models</option>
+                </select>
+              </label>
+              <p id="tune-budget" class="mt-2 text-xs text-slate-600" aria-live="polite"></p>
+            </div>
+
+            <div class="flex items-center justify-end gap-3">
+              <button onclick="goStep(3)" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold">← Back</button>
+              <button id="btn-run-modeler" onclick="runModeler()" class="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-sm">
+                ▶ Build &amp; Compare Models
+              </button>
+            </div>
+          </div>
+
+          <!-- Optional Advanced Accordion -->
+          <details class="border border-slate-200 rounded-xl p-4 text-xs bg-slate-50">
+            <summary class="font-semibold text-slate-700 cursor-pointer">Advanced Settings (CV Folds, KS Buckets, Custom Hyperparameter Ranges)</summary>
+            <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div><label class="block text-slate-600 mb-1">CV Folds</label><input id="m-folds" type="number" value="5" class="w-full border border-slate-300 rounded px-2 py-1.5 bg-white mono" /></div>
+              <div><label class="block text-slate-600 mb-1">KS Deciles</label><input id="m-ks-rows" type="number" value="10" class="w-full border border-slate-300 rounded px-2 py-1.5 bg-white mono" /></div>
+              <div><label class="block text-slate-600 mb-1">Trials per model</label><input required min="0" max="100" step="1" id="m-iters" type="number" value="12" class="w-full border border-slate-300 rounded px-2 py-1.5 bg-white mono" /></div>
+              <div class="flex items-end"><label class="inline-flex items-center gap-1.5 pb-2"><input id="m-scale" type="checkbox" class="accent-indigo-600" /> Force Scaling</label></div>
+            </div>
+            <div class="mt-3">
+              <label class="block text-slate-600 mb-1">Optional Custom Tune Grid JSON</label>
+              <textarea id="m-custom-tune-json" rows="2" placeholder='{"XGB": {"max_depth": [3, 5]}}' class="w-full border border-slate-300 rounded p-2 bg-white mono text-[11px]"></textarea>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <!-- STEP 5: RESULTS & PUBLISH -->
+      <div id="wiz-step-5" class="hidden space-y-6">
+        <div id="m-empty-notice" class="surface p-8 text-center text-slate-500">
+          Run Step 4 ("Build &amp; Compare Models") first to view validation results.
+        </div>
+
+        <div id="modeler-results" class="hidden space-y-6">
+          <!-- Executive Winner & Publish Card -->
+          <div class="surface p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+            <div class="space-y-1">
+              <div class="text-xs font-bold uppercase tracking-wider text-emerald-600">Best Model by CV Score</div>
+              <h2 id="m-winner-title" class="text-xl font-bold text-slate-900">—</h2>
+              <p id="m-winner-summary" class="text-xs text-slate-600"></p>
+            </div>
+
+            <form id="publish-model" class="grid gap-3 text-xs min-w-0 lg:w-80 lg:shrink-0">
+              <div>
+                <label for="m-save-cand" class="block font-semibold text-slate-700 mb-1">Model Variant to Publish</label>
+                <select required id="m-save-cand" onchange="selectCandidate(this.value)" class="w-full border border-slate-300 rounded-lg px-3 py-2 mono"></select>
+              </div>
+              <div>
+                <label for="m-save-name" class="block font-semibold text-slate-700 mb-1">Model Name (required)</label>
+                <input id="m-save-name" type="text" required maxlength="120" autocomplete="off" placeholder="e.g. Personal Loan Risk" aria-describedby="m-name-help" class="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                <p id="m-name-help" class="mt-1 text-slate-500">Use an existing name to publish a new version.</p>
+              </div>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow-sm disabled:opacity-50">
+                Publish Model
+              </button>
+            </form>
+          </div>
+          <div id="m-save-msg" role="status" class="hidden break-words p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold"></div>
+
+          <!-- Clean Result Sub-Tabs -->
+          <div class="surface p-5 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+              <div class="flex flex-wrap gap-2 text-xs">
+                <button onclick="switchResTab('leader')" id="rtab-leader" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">Model Comparison</button>
+                <button onclick="switchResTab('tuning')" id="rtab-tuning" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Tuning Results</button>
+                <button onclick="switchResTab('ks')" id="rtab-ks" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">KS Separation &amp; Deciles</button>
+                <button onclick="switchResTab('roc')" id="rtab-roc" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">ROC &amp; Confusion Matrix</button>
+                <button onclick="switchResTab('drivers')" id="rtab-drivers" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Top Risk Drivers &amp; Audit</button>
+              </div>
+              <button type="button" aria-haspopup="dialog" onclick="explainParam('ks')" class="text-xs text-indigo-600 hover:underline font-medium">What is KS %</button>
+            </div>
+
+            <div id="rview-leader" class="overflow-x-auto">
+              <table class="w-full text-xs text-left mono">
+                <thead class="text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th class="py-2">Model</th><th class="py-2">Type</th><th class="py-2 text-right">CV AUC</th>
+                    <th class="py-2 text-right">Holdout AUC</th><th class="py-2 text-right">KS %</th><th class="py-2 text-right">Gini</th><th class="py-2 text-right">Accuracy</th>
+                  </tr>
+                </thead>
+                <tbody id="m-leader-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+
+            <div id="rview-tuning" class="hidden space-y-4 text-xs"></div>
+            <div id="rview-ks" class="hidden space-y-4">
+              <div id="plot-m-ks" class="h-72"></div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-right mono">
+                  <thead class="text-slate-500 border-b border-slate-200">
+                    <tr><th class="py-1.5 text-left">Decile</th><th>Cases</th><th>Defaults</th><th>Default Rate</th><th>Cum Defaults %</th><th>Lift</th><th>KS Separation</th></tr>
+                  </thead>
+                  <tbody id="m-ks-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="rview-roc" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+              <div class="lg:col-span-7"><div id="plot-m-roc" class="h-72"></div></div>
+              <div class="lg:col-span-5 space-y-2">
+                <div class="text-xs font-bold text-slate-800">Holdout Confusion Matrix (@ 50% Cutoff)</div>
+                <div id="m-cm-box" class="grid grid-cols-2 gap-2.5 text-center text-xs mono"></div>
+              </div>
+            </div>
+
+            <div id="rview-drivers" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-7"><div id="plot-m-fi" class="h-72"></div></div>
+              <div class="lg:col-span-5 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+                <div class="font-bold text-slate-800">Automated Cleanup Audit</div>
+                <div id="m-audit-summary" class="mono text-slate-600 space-y-1.5 leading-relaxed"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 2: DRIFT & TREND TESTER (INDEPENDENT WORKSPACE)            -->
+    <!-- ================================================================== -->
+    <section id="section-tester" class="hidden space-y-6">
+      <div class="surface p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Portfolio Health, Trend &amp; Drift Tester</h2>
+            <p class="text-xs text-slate-500">Check whether a published model still holds up on newer data—and get an AI Risk Memo explaining any drift.</p>
+          </div>
+          <div class="flex gap-2.5">
+            <button onclick="runTester(true)" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold">Run Stress Test (Simulated Shift)</button>
+            <button onclick="runTester(false)" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Run Validation Test</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs pt-2 border-t border-slate-100">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Published Model</label>
+            <select id="t-model" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono"></select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Validation Dataset</label>
+            <select id="t-dataset" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono"></select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Or Upload New CSV</label>
+            <input id="t-file" type="file" accept=".csv" class="w-full text-xs pt-1" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Date / Segment Field</label>
+            <div class="flex gap-1.5">
+              <input id="t-date-col" type="text" value="app_date" placeholder="Date col" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 mono" />
+              <input id="t-seg-col" type="text" value="housing" placeholder="Segment" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 mono" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Outcome Field / Stress Shift</label>
+            <div class="flex gap-1.5">
+              <input id="t-target-col" type="text" value="default" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 mono" />
+              <input id="t-drift" type="number" step="0.1" value="0.6" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 mono" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tester-results" class="hidden space-y-6">
+          <h3 id="t-result-model" class="empty:hidden break-words font-semibold text-slate-800"></h3>
+        <!-- Executive AI Health Memo -->
+        <div class="p-5 rounded-2xl bg-indigo-50 border border-indigo-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 font-bold text-indigo-950">
+              <span>✨ AI Validation Memo</span>
+              <span id="t-memo-src" class="text-[10px] px-2 py-0.5 rounded bg-white text-indigo-600 mono"></span>
+            </div>
+            <button type="button" aria-haspopup="dialog" onclick="explainParam('psi')" class="text-xs text-indigo-700 hover:underline font-semibold">What is PSI</button>
+          </div>
+          <div id="t-memo-body" class="text-xs text-indigo-950 whitespace-pre-line leading-relaxed"></div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div class="surface p-4"><div class="text-xs text-slate-500">Population Shift (PSI)</div><div id="t-kpi-psi" class="text-2xl font-bold mono mt-1">—</div></div>
+          <div class="surface p-4"><div class="text-xs text-slate-500">Health Verdict</div><div id="t-kpi-status" class="mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold mono">—</div></div>
+          <div class="surface p-4"><div class="text-xs text-slate-500">Predicted vs Actual Default</div><div id="t-kpi-rates" class="text-base font-bold mono mt-2">—</div></div>
+          <div class="surface p-4"><div class="text-xs text-slate-500">Validation AUC</div><div id="t-kpi-auc" class="text-2xl font-bold mono mt-1">—</div></div>
+          <div class="surface p-4"><div class="text-xs text-slate-500">Calibration Error (ECE)</div><div id="t-kpi-cal" class="text-2xl font-bold mono mt-1">—</div></div>
+        </div>
+
+        <div class="surface p-5 space-y-4">
+          <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3 text-xs">
+            <button onclick="switchTestTab('trend')" id="ttab-trend" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">Trends Over Time</button>
+            <button onclick="switchTestTab('psi')" id="ttab-psi" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Score &amp; Feature Drift (PSI/CSI)</button>
+            <button onclick="switchTestTab('cal')" id="ttab-cal" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Calibration &amp; Cutoffs</button>
+            <button onclick="switchTestTab('seg')" id="ttab-seg" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Segment Stability</button>
+          </div>
+
+          <div id="tview-trend"><div id="plot-t-trend" class="h-80"></div></div>
+          <div id="tview-psi" class="hidden space-y-5">
+            <div id="plot-t-psi" class="h-72"></div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left mono">
+                <thead class="text-slate-500 border-b"><tr><th class="py-1.5">Feature</th><th class="text-right">Train Mean</th><th class="text-right">Test Mean</th><th class="text-right">CSI</th><th class="text-right">Status</th></tr></thead>
+                <tbody id="t-csi-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="tview-cal" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="min-w-0">
+              <div id="plot-t-cal" class="h-72"></div>
+            </div>
+            <div class="min-w-0">
+              <div id="plot-t-thresh" class="h-72"></div>
+            </div>
+          </div>
+          <div id="tview-seg" class="hidden overflow-x-auto">
+            <table class="w-full text-xs text-left mono">
+              <thead class="text-slate-500 border-b"><tr><th class="py-1.5">Segment</th><th class="text-right">Cases</th><th class="text-right">Pred Default %</th><th class="text-right">Actual Default %</th><th class="text-right">Approval %</th><th class="text-right">AUC</th></tr></thead>
+              <tbody id="t-seg-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 3: CASE SIMULATOR (INDEPENDENT WORKSPACE)                  -->
+    <!-- ================================================================== -->
+    <section id="section-simulator" class="hidden space-y-6">
+      <div class="surface p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Decision Simulator</h2>
+          <p class="text-xs text-slate-500">Test individual what-if borrower scenarios or score an entire portfolio file.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs">
+          <select id="s-model" onchange="renderIndividualSchemaForm()" class="border border-slate-300 rounded-lg px-3 py-2 mono"></select>
+          <div class="bg-slate-100 p-1 rounded-xl flex gap-1">
+            <button onclick="switchSimMode('individual')" id="sim-btn-ind" class="px-3.5 py-1.5 rounded-lg bg-white font-semibold shadow-sm">Single Applicant</button>
+            <button onclick="switchSimMode('bulk')" id="sim-btn-bulk" class="px-3.5 py-1.5 rounded-lg text-slate-600 font-medium">Bulk Portfolio</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Single Applicant Mode -->
+      <div id="sim-individual" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 surface p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">Applicant Details</h3>
+            <button onclick="runIndividualSim()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Evaluate Case</button>
+          </div>
+          <div class="grid grid-cols-2 gap-3 text-xs p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div><label class="block font-semibold text-slate-700 mb-1">High-Risk Cutoff</label><input id="s-ind-thresh" type="number" step="0.05" value="0.30" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white mono" /></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Sensitivity Variable</label><select id="s-sens-col" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white mono"></select></div>
+          </div>
+          <div id="s-ind-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[440px] overflow-y-auto pr-1 text-xs"></div>
+        </div>
+
+        <div class="lg:col-span-7 space-y-6">
+          <h3 id="s-ind-result-model" class="empty:hidden break-words font-semibold text-slate-800"></h3>
+          <div class="grid grid-cols-3 gap-4">
+            <div class="surface p-5"><div class="text-xs text-slate-500">Default Probability</div><div id="s-ind-pd" class="text-3xl font-bold mono mt-1">—</div></div>
+            <div class="surface p-5"><div class="text-xs text-slate-500">Credit Score (300–850)</div><div id="s-ind-score" class="text-3xl font-bold mono mt-1">—</div></div>
+            <div class="surface p-5"><div class="text-xs text-slate-500">Decision</div><div id="s-ind-class" class="mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold mono">—</div></div>
+          </div>
+          <div class="surface p-5"><div id="plot-s-drivers" class="h-64"></div></div>
+          <div class="surface p-5"><div id="plot-s-sensitivity" class="h-64"></div></div>
+        </div>
+      </div>
+
+      <!-- Bulk Mode -->
+      <div id="sim-bulk" class="hidden space-y-6">
+        <div class="surface p-6 grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
+          <div><label class="block font-semibold text-slate-700 mb-1">Loaded Dataset</label><select id="s-bulk-ds" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 mono"></select></div>
+          <div><label class="block font-semibold text-slate-700 mb-1">Or Upload Bulk CSV</label><input id="s-bulk-file" type="file" accept=".csv" class="w-full text-xs" /></div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Approve ≤ / Review ≤</label>
+            <div class="flex gap-1.5">
+              <input id="s-app-pd" type="number" step="0.02" value="0.20" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 mono" />
+              <input id="s-rev-pd" type="number" step="0.02" value="0.35" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 mono" />
+            </div>
+          </div>
+          <button onclick="runBulkSim(true)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold hover:bg-slate-50">Simulate Sample Batch</button>
+          <button onclick="runBulkSim(false)" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold">Score Portfolio</button>
+        </div>
+
+        <div id="s-bulk-results" class="hidden space-y-6">
+          <h3 id="sb-result-model" class="empty:hidden break-words font-semibold text-slate-800"></h3>
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+            <div class="surface p-4"><div class="text-xs text-slate-500">Rows Scored</div><div id="sb-rows" class="text-2xl font-bold mono mt-1">—</div></div>
+            <div class="surface p-4"><div class="text-xs text-slate-500">Avg Default Risk</div><div id="sb-pd" class="text-2xl font-bold mono mt-1">—</div></div>
+            <div class="surface p-4"><div class="text-xs text-slate-500">Avg Score</div><div id="sb-score" class="text-2xl font-bold mono mt-1">—</div></div>
+            <div class="surface p-4"><div class="text-xs text-slate-500">Schema Match</div><div id="sb-schema" class="text-xs font-bold mono mt-2">—</div></div>
+            <div class="surface p-4 flex items-center justify-center"><a href="/api/simulator/download" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">Download CSV</a></div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="surface p-5"><div id="plot-sb-hist" class="h-64"></div></div>
+            <div class="surface p-5"><div id="plot-sb-dec" class="h-64"></div></div>
+          </div>
+          <div class="surface p-5 overflow-x-auto">
+            <table class="w-full text-xs text-left mono">
+              <thead class="text-slate-500 border-b"><tr><th class="py-1.5">Record ID</th><th class="text-right">Default Risk %</th><th class="text-right">Score</th><th class="text-right">Decision</th></tr></thead>
+              <tbody id="sb-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="section-runs" class="hidden space-y-6">
+      <div class="surface p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Model History</h2>
+            <p class="text-xs text-slate-500 mt-1">Compare saved runs. The winner has the highest cross-validation score. Holdout AUC is shown separately.</p>
+          </div>
+          <input type="search" id="run-search" aria-label="Search previous runs" placeholder="Search name, dataset or reference" class="w-72 max-w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+        </div>
+        <p id="run-status" role="status" class="text-xs text-slate-600"></p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="text-slate-500 border-b"><tr>
+              <th class="py-2">Name</th><th>Run date</th><th>Reference</th><th>Models</th><th>Winner</th><th>Best CV score</th><th>Holdout AUC</th><th>Status</th><th></th>
+            </tr></thead>
+            <tbody id="run-list" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script vite-ignore src="./tuning.js"></script>
+  <script vite-ignore src="./data.js"></script>
+  <script vite-ignore src="./app.js"></script>
+  <script vite-ignore src="./previous-runs.js"></script>
+</body>
+</html>

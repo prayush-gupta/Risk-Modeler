@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Give the active dataset its own row above the Model Studio steps. */
+#section-modeler > .surface:has(> #active-ds-badge) {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+#active-ds-badge {
+  order: -1;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+body[data-demo] :is(
+  [onclick="toggleAiSettings()"], [onclick^="explainParam"], [onclick="goStep(3)"],
+  [onclick="goStep(4)"], [onclick="runTester(false)"], [onclick="runBulkSim(true)"],
+  #wiz-step-1 > div > :nth-child(n+2), #publish-model > div:has(#m-save-name),
+  #publish-model button, a[href="/api/simulator/download"], input[type=file]
+) { display: none; }
+body[data-demo] #wiz-step-1 > div { grid-template-columns: 1fr; }
+body[data-demo] #wiz-step-1 .surface { max-width: 36rem; margin: auto; }
+#run-list td, #section-runs th { padding-right: 1rem; }
+body[data-demo] :is(#wiz-pill-3, #wiz-pill-4) + span { display: none; }

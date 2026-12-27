@@ -1,0 +1,47 @@
+name: Deploy synthetic studio demo
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: frontend_v2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend_v2/package-lock.json
+      - run: npm ci
+      - run: npm run build:pages
+      - name: Test demo under a project path
+        run: |
+          python3 -m http.server 18944 --bind 127.0.0.1 &
+          trap 'kill $!' EXIT
+          PAGES_URL=http://127.0.0.1:18944/dist-pages/ node test-pages.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend_v2/dist-pages
+      - uses: actions/deploy-pages@v4
+        id: deployment
