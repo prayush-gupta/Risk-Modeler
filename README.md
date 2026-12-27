@@ -1,6 +1,24 @@
 # Risk Modeling Studio
 
-A standalone ML & Risk Modeling Studio built around an automated multi-model tabular pipeline:
+[Open the live demo](https://prayush-gupta.github.io/Risk-Modeler/) · [Run locally](#run-locally) · [Follow the CSV tutorial](docs/credit-walkthrough.md) · [All projects](https://prayush-gupta.github.io/)
+
+Compare credit models, investigate portfolio drift and explore simulated decisions. In the demo, choose **December portfolio → View Results** to compare six candidates. The highest cross-validation score determines the winner. Holdout AUC reports performance on unseen rows.
+
+![Saved candidates, cross-validation results and holdout metrics](frontend_v2/public/preview.png)
+
+| Task | Browser demo | Local installation |
+| --- | --- | --- |
+| Explore results | Two saved runs and 400 synthetic applications | Your saved runs |
+| Review drift and decisions | Precomputed reports | New analyses and live scoring |
+| Upload, train and publish | Read-only | Supported in your local registry |
+
+## What the studio measures
+
+ROC AUC measures ranking, Gini equals twice AUC minus one, and KS measures the largest separation between cumulative score distributions. PSI tracks shifts in the score distribution. CSI applies a similar comparison to individual inputs. Investigate shifts alongside sample size and observed outcomes.
+
+[Generate your own test data](https://prayush-gupta.github.io/synthetic-data-generator/) or download the [400-row tutorial CSV](https://raw.githubusercontent.com/prayush-gupta/Risk-Modeler/main/docs/examples/credit-400.csv). The tutorial sample and the hosted December portfolio are separate datasets.
+
+## Capabilities
 
 1. **Modeler:**
    - **Data Ingestion:** Upload any tabular CSV, flatten nested credit-bureau JSON, or load a sample dataset.
@@ -14,9 +32,7 @@ A standalone ML & Risk Modeling Studio built around an automated multi-model tab
    - **Individual Case:** Dynamic schema-driven form, local feature attribution, and 1D What-If sensitivity curve.
    - **Bulk Case:** CSV upload with automatic schema alignment, PD/decision visualizations, and downloadable scored CSV.
 
-## GitHub Pages demo
-
-The read-only demo opens Model History with the 400-row synthetic December portfolio from the browser tests. Explore two saved runs, six candidates in the tuned run, data profiles, drift reports and individual and bulk scores. Uploads, training, live scoring and publishing require the local app.
+## Hosting the demo
 
 In the repository settings choose **Pages → Source → GitHub Actions**. The Pages workflow builds and tests the demo on pushes to the default branch (main or master). Only `frontend_v2/dist-pages/` is deployed. The deployment job reports the site URL. See [frontend instructions](frontend_v2/README.md) to preview or regenerate the demo.
 

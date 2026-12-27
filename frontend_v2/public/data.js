@@ -21,11 +21,8 @@ async function studioRequest(path, options) {
 }
 
 if (isDemo) {
-  const banner = document.createElement("div");
-  banner.className = "bg-indigo-950 text-white text-center px-4 py-2 text-xs";
-  banner.textContent =
-    "Sample workspace · 400 synthetic applications · Explore saved results. Uploads, training and publishing require the local app.";
-  document.body.prepend(banner);
+  document.querySelector("#workspace-intro").textContent =
+    "Read-only demo · 400 synthetic applications. Upload, train and publish locally.";
   document.querySelector("#wiz-pill-1").textContent = "1. Sample data";
   document.querySelector("#wiz-pill-5").textContent = "3. Saved results";
   document.querySelector("#wiz-step-1 button").textContent =
